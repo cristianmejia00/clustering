@@ -11,7 +11,8 @@ myDataCorrect$TI <- myDataCorrect$TI %>%
   iconv(to = "ASCII//TRANSLIT", sub = "")
 
 clusters <- sort(unique(myDataCorrect$X_C))
-network_year <- round(mean(myDataCorrect$PY, na.rm = TRUE), 1)
+network_year_raw <- mean(myDataCorrect$PY, na.rm = TRUE)   # full precision, used for rcs_label
+network_year <- round(network_year_raw, 1)                 # display value
 
 # Global values for year normalization
 current_year <- max(myDataCorrect$PY, na.rm = TRUE)
@@ -19,22 +20,24 @@ global_mean_age <- mean(current_year - myDataCorrect$PY, na.rm = TRUE)
 global_mean_py  <- mean(myDataCorrect$PY, na.rm = TRUE)
 
 # Per-document Z9 normalizations (grouped by publication year)
+# Uses if/else, not ifelse(): ifelse() with a scalar condition returns only the
+# first element, which gave every paper of a year the same score.
 myDataCorrect <- myDataCorrect %>%
   dplyr::group_by(PY) %>%
   dplyr::mutate(
-    Z9_rank = ifelse(dplyr::n() > 1, percent_rank(Z9), 0.5),
-    Z9_zs   = ifelse(
-      dplyr::n() > 1 & sd(Z9, na.rm = TRUE) > 0,
-      as.numeric(scale(Z9)),
+    Z9_rank = if (dplyr::n() > 1) percent_rank(Z9) else 0.5,
+    Z9_zs   = if (dplyr::n() > 1 && isTRUE(sd(Z9, na.rm = TRUE) > 0)) {
+      as.numeric(scale(Z9))
+    } else {
       0
-    ),
+    },
     Z9_log  = {
       temp_log <- log(Z9 + 1)
-      ifelse(
-        dplyr::n() > 1 & sd(temp_log, na.rm = TRUE) > 0,
-        as.numeric(scale(temp_log)),
+      if (dplyr::n() > 1 && isTRUE(sd(temp_log, na.rm = TRUE) > 0)) {
+        as.numeric(scale(temp_log))
+      } else {
         0
-      )
+      }
     }
   ) %>%
   dplyr::ungroup()
@@ -90,7 +93,8 @@ rcs <- lapply(clusters, function(cl) {
   cd <- dplyr::filter(myDataCorrect, X_C == cl)
 
   cluster_size   <- nrow(cd)
-  cluster_year   <- round(mean(cd$PY, na.rm = TRUE), 1)
+  cluster_year_raw <- mean(cd$PY, na.rm = TRUE)   # full precision, used for rcs_label
+  cluster_year   <- round(cluster_year_raw, 1)    # display value
   cluster_code   <- unique(cd$cluster_code)[1]
   sum_cites      <- sum(cd$Z9, na.rm = TRUE)
   ave_cites      <- sum_cites / cluster_size
@@ -130,7 +134,8 @@ rcs <- lapply(clusters, function(cl) {
     cluster_code = cluster_code,
     network_year = network_year,
     cluster_year = cluster_year,
-    PY_median           = py_median,
+    cluster_year_raw = cluster_year_raw,
+    PY_median          = py_median,
     PY_weighted_mean_z9 = py_weighted_z9,
     PY_weighted_mean_freq = py_weighted_freq,
     PY_price_index      = py_price_index,
@@ -160,15 +165,17 @@ rcs <- lapply(clusters, function(cl) {
 rcs <- rcs %>%
   dplyr::mutate(
     participation = round(dmax / cluster_size, 3),
-    X     = dplyr::coalesce(cluster_year - network_year, 0),
-    Y     = dplyr::coalesce(hub_year - cluster_year, 0),
+    # Full-precision means: rounding to 1 decimal made X or Y exactly 0 too often
+    X     = dplyr::coalesce(cluster_year_raw - network_year_raw, 0),
+    Y     = dplyr::coalesce(hub_year - cluster_year_raw, 0),
     label = classify_rcs(X, Y),
     growth_rate = compute_growth_rate(
       file.path(output_folder_level, "report_PY_proportions.csv"),
       year_range  = 4,
       n_clusters  = length(clusters)
     )
-  )
+  ) %>%
+  dplyr::select(-cluster_year_raw)
 
 # Write core RCS (kept for backward compatibility)
 write.csv(rcs, file = rn$PROJECTrcs, row.names = FALSE)
