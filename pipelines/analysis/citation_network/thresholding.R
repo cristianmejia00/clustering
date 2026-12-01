@@ -92,6 +92,11 @@ stopifnot(
 ###############################################################################
 source(file.path(getwd(), "pipelines", "analysis", "citation_network", "helpers", "03_recursive_clustering_WOS.R"))
 
+# X_E: in-degree within the cluster, one column per level (X_E_level0, ...).
+# Computed once here and only read downstream (see utils/x_e.R).
+source(file.path(getwd(), "utils", "x_e.R"))
+dataset_minimal <- add_x_e_levels(dataset_minimal, graph_citation_edges(g1))
+
 ###############################################################################
 ###############################################################################
 ###############################################################################

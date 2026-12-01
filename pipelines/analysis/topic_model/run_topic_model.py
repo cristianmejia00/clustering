@@ -211,7 +211,10 @@ def main() -> None:
     if "text" in dataset_clustering_results.columns:
         dataset_clustering_results = dataset_clustering_results.drop(columns=["text"])
 
-    dataset_clustering_results["X_E"] = dataset_clustering_results["Score"]
+    # X_E: more is better, as in citation networks. Score is the normalized
+    # distance to the topic centroid (0 = closest), so X_E = 1 - Score
+    # (1 = most on-topic). Computed once here and only read downstream.
+    dataset_clustering_results["X_E"] = 1.0 - dataset_clustering_results["Score"]
     dataset_clustering_results["X_C"] = dataset_clustering_results["Topic"] + 1
 
     cluster_counts = dataset_clustering_results["X_C"].value_counts().sort_values(ascending=False)

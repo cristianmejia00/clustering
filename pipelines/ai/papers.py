@@ -55,13 +55,12 @@ def get_cluster_papers(
     if cluster.empty:
         return cluster
 
-    keep = cluster.nlargest(top, "Z9")["UT"]
-    if "X_E" in cluster.columns:
-        keep = pd.concat([cluster.nlargest(top, "X_E")["UT"], keep]).drop_duplicates()
+    if "X_E" not in cluster.columns:
+        raise ValueError("X_E is missing from the AI dataset; it is never replaced by Z9.")
+    keep = pd.concat([cluster.nlargest(top, "X_E")["UT"], cluster.nlargest(top, "Z9")["UT"]]).drop_duplicates()
     selected = cluster.loc[cluster["UT"].isin(keep)].copy()
 
-    sort_cols = [c for c in ["X_E", "Z9"] if c in selected.columns]
-    selected = selected.sort_values(sort_cols, ascending=False)
+    selected = selected.sort_values(["X_E", "Z9"], ascending=False)
     selected["text"] = selected["AB"].fillna("").astype(str).str.slice(0, _MAX_ABSTRACT_CHARS)
     return selected
 

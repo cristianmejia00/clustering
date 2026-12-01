@@ -60,7 +60,7 @@ classify_rcs <- function(x, y) {
   dplyr::case_when(
     x > 0 & y > 0  ~ "Change Maker",
     x > 0 & y < 0  ~ "Incremental",
-    x < 0 & y > 0  ~ "Breaktrough",
+    x < 0 & y > 0  ~ "Breakthrough",
     x < 0 & y < 0  ~ "Matured",
     x == 0 & y > 0 ~ "B & CM",
     x == 0 & y < 0 ~ "M & I",
@@ -71,19 +71,30 @@ classify_rcs <- function(x, y) {
 }
 
 # ---------------------------------------------------------------------------
-# Growth rate from PY proportions (needs report_PY_proportions.csv)
+# Growth rate: mean yearly change in the cluster's share of each year's papers
 # ---------------------------------------------------------------------------
-compute_growth_rate <- function(prop_path, year_range, n_clusters) {
-  if (!file.exists(prop_path)) return(rep(0, n_clusters))
+# Share = papers of the cluster in year y / all papers in year y (normalized by
+# year, as in report_PY_proportions.csv). The latest year in the data is
+# excluded because it is usually incomplete. With n_transitions = 3 and latest
+# year 2026: mean of the changes 2022->2023, 2023->2024 and 2024->2025.
+# NA when the data does not reach back to the first year of the window.
+compute_growth_rate <- function(df, clusters, last_year, n_transitions = 3) {
+  end_year   <- last_year - 1
+  start_year <- end_year - n_transitions
+  if (min(df$PY, na.rm = TRUE) > start_year) {
+    return(rep(NA_real_, length(clusters)))
+  }
 
-  py_span <- max(myDataCorrect$PY, na.rm = TRUE) - min(myDataCorrect$PY, na.rm = TRUE)
-  if (py_span <= year_range) return(rep(0, n_clusters))
+  years  <- start_year:end_year
+  counts <- table(
+    factor(df$X_C, levels = clusters),
+    factor(df$PY, levels = years)
+  )
+  totals <- colSums(counts)
+  shares <- sweep(counts, 2, ifelse(totals > 0, totals, 1), "/")
 
-  props <- read.csv(prop_path, check.names = FALSE)
-  n <- ncol(props)
-  recent  <- props[, (n - year_range + 1):n, drop = FALSE]
-  earlier <- props[, (n - year_range):(n - 1), drop = FALSE]
-  rowSums(recent - earlier) / (year_range - 1)
+  yearly_change <- shares[, -1, drop = FALSE] - shares[, -ncol(shares), drop = FALSE]
+  as.numeric(rowMeans(yearly_change))
 }
 
 # ---------------------------------------------------------------------------
@@ -170,9 +181,9 @@ rcs <- rcs %>%
     Y     = dplyr::coalesce(hub_year - cluster_year_raw, 0),
     label = classify_rcs(X, Y),
     growth_rate = compute_growth_rate(
-      file.path(output_folder_level, "report_PY_proportions.csv"),
-      year_range  = 4,
-      n_clusters  = length(clusters)
+      myDataCorrect, clusters,
+      last_year     = current_year,
+      n_transitions = 3
     )
   ) %>%
   dplyr::select(-cluster_year_raw)

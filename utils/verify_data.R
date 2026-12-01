@@ -26,9 +26,14 @@ for (col in names(critical_cols)) {
 }
 
 # --- Solvable: fill missing columns with defaults ----------------------------
-if (!("X_E" %in% available_columns) && "Z9" %in% available_columns) {
-  warning("X_E is missing; using Z9 as fallback. This is a robustness fallback, not canonical connectivity/score.")
-  dataset$X_E <- dataset$Z9
+# X_E is never replaced by Z9 (see utils/x_e.R).
+#  - citation_network: taken per report level from the stored X_E_levelN
+#    columns in 00_execute_and_reports.R; any other X_E is discarded.
+#  - topic_model: the stored X_E = 1 - Score.
+if (settings$params$type_of_analysis == "citation_network") {
+  dataset$X_E <- NA_real_
+} else {
+  check_topic_x_e(dataset)
 }
 if (!("PY" %in% available_columns)) {
   dataset$PY <- settings$rp$most_recent_year

@@ -45,6 +45,12 @@ for (level_report_iteration in available_levels) {
   level_scope_file <- paste0("04_data_scope_level", level_report, ".R")
   source(file.path("pipelines", "dataset", "utils", "02_citation_network", level_scope_file))
 
+  # X_E = stored in-degree within the cluster at this level (see utils/x_e.R).
+  # Topic models: X_E (1 - Score) is used as stored.
+  if (settings$params$type_of_analysis == "citation_network") {
+    myDataCorrect$X_E <- x_e_for_level(myDataCorrect, level_report)
+  }
+
   # Report output paths
   rn <- list(
     PROJECTarticlereport = file.path(output_folder_level, "article_report.csv"),
